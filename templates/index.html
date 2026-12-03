@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PRODIGY_CS_03 | Password Complexity Checker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="page-header">
+      <span class="badge">PRODIGY_CS_03 • TASK 03</span>
+      <h1>Password Complexity Analyzer</h1>
+      <p class="subtitle">Prodigy Infotech Cyber Security Internship • Real-Time Local Strength Assessment</p>
+    </header>
+
+    <section class="privacy-banner">
+      <strong>Privacy Guarantee:</strong> Passwords are evaluated strictly locally in memory. They are
+      <strong>never saved, logged, cached, or transmitted</strong> to any external service.
+    </section>
+
+    <section class="card input-card">
+      <div class="input-header">
+        <label for="passwordInput">Enter Password to Evaluate</label>
+        <span id="lengthBadge" class="length-pill">Length: 0</span>
+      </div>
+      <div class="input-row">
+        <input
+          type="password"
+          id="passwordInput"
+          placeholder="Type a password for live security analysis..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="button" id="toggleBtn" class="btn btn-secondary">Show</button>
+        <button type="button" id="clearBtn" class="btn btn-secondary">Clear</button>
+      </div>
+
+      <div class="meter-block">
+        <div class="meter-header">
+          <span class="meter-label">Strength Category:</span>
+          <span id="categoryBadge" class="category-badge cat-empty">Empty</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progressFill" class="progress-fill cat-empty" style="width: 0%"></div>
+        </div>
+        <div class="score-row">
+          <span id="emptyHint" class="empty-hint">Enter a password to evaluate its strength.</span>
+          <span id="scoreText" class="score-text">Score: 0 / 100</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="dashboard-grid">
+      <article class="card">
+        <h2>Complexity Criteria Checklist</h2>
+        <ul class="checklist" id="criteriaList">
+          <li data-key="min_length" class="fail"><span class="dot">✗</span> Minimum 8 characters</li>
+          <li data-key="recommended_length" class="fail"><span class="dot">✗</span> Recommended 12+ characters</li>
+          <li data-key="uppercase" class="fail"><span class="dot">✗</span> Uppercase letters (A–Z)</li>
+          <li data-key="lowercase" class="fail"><span class="dot">✗</span> Lowercase letters (a–z)</li>
+          <li data-key="digit" class="fail"><span class="dot">✗</span> Numeric digits (0–9)</li>
+          <li data-key="special" class="fail"><span class="dot">✗</span> Special characters (!@#$%^&*)</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>Improvement Suggestions & Warnings</h2>
+        <div id="warningsBox" class="warnings-box" hidden>
+          <h3>Risk Warnings</h3>
+          <ul id="warningsList"></ul>
+        </div>
+        <div class="suggestions-box">
+          <h3>Recommendations</h3>
+          <ul id="suggestionsList">
+            <li>Enter a password to begin real-time local strength evaluation.</li>
+          </ul>
+        </div>
+        <div class="missing-box" id="missingBox" hidden>
+          <h3>Missing Criteria</h3>
+          <p id="missingText"></p>
+        </div>
+      </article>
+    </section>
+
+    <section class="card note-card">
+      <h3>Why Character Diversity Alone Is Not Enough</h3>
+      <p id="securityNote">
+        Character diversity alone does not guarantee password security. Attackers crack short or predictable
+        passwords even when all character types are present—prioritize length, randomness, and uniqueness.
+      </p>
+    </section>
+  </div>
+
+  <script>
+    const passwordInput = document.getElementById("passwordInput");
+    const toggleBtn = document.getElementById("toggleBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const lengthBadge = document.getElementById("lengthBadge");
+    const categoryBadge = document.getElementById("categoryBadge");
+    const progressFill = document.getElementById("progressFill");
+    const progressTrack = progressFill.parentElement;
+    const scoreText = document.getElementById("scoreText");
+    const emptyHint = document.getElementById("emptyHint");
+    const criteriaList = document.getElementById("criteriaList");
+    const warningsBox = document.getElementById("warningsBox");
+    const warningsList = document.getElementById("warningsList");
+    const suggestionsList = document.getElementById("suggestionsList");
+    const missingBox = document.getElementById("missingBox");
+    const missingText = document.getElementById("missingText");
+    const securityNote = document.getElementById("securityNote");
+
+    toggleBtn.addEventListener("click", () => {
+      const isHidden = passwordInput.type === "password";
+      passwordInput.type = isHidden ? "text" : "password";
+      toggleBtn.textContent = isHidden ? "Hide" : "Show";
+    });
+
+    clearBtn.addEventListener("click", () => {
+      passwordInput.value = "";
+      analyze("");
+      passwordInput.focus();
+    });
+
+    function renderResult(data) {
+      lengthBadge.textContent = `Length: ${data.length}`;
+      categoryBadge.textContent = data.category;
+      categoryBadge.className = `category-badge cat-${data.color_key}`;
+
+      progressFill.style.width = `${data.score}%`;
+      progressFill.className = `progress-fill cat-${data.color_key}`;
+      progressTrack.setAttribute("aria-valuenow", String(data.score));
+      scoreText.textContent = `Score: ${data.score} / 100`;
+
+      emptyHint.textContent = data.is_empty
+        ? "Empty input detected. Type a password above to analyze."
+        : "Live local analysis complete.";
+
+      criteriaList.querySelectorAll("li").forEach((li) => {
+        const key = li.getAttribute("data-key");
+        const passed = Boolean(data.criteria && data.criteria[key]);
+        li.className = passed ? "pass" : "fail";
+        const dot = li.querySelector(".dot");
+        dot.textContent = passed ? "✓" : "✗";
+      });
+
+      warningsList.innerHTML = "";
+      if (data.warnings && data.warnings.length > 0) {
+        warningsBox.hidden = false;
+        data.warnings.forEach((w) => {
+          const li = document.createElement("li");
+          li.textContent = w;
+          warningsList.appendChild(li);
+        });
+      } else {
+        warningsBox.hidden = true;
+      }
+
+      suggestionsList.innerHTML = "";
+      (data.suggestions || []).forEach((s) => {
+        const li = document.createElement("li");
+        li.textContent = s;
+        suggestionsList.appendChild(li);
+      });
+
+      if (!data.is_empty && data.missing_criteria && data.missing_criteria.length > 0) {
+        missingBox.hidden = false;
+        missingText.textContent = data.missing_criteria.join(" • ");
+      } else {
+        missingBox.hidden = true;
+      }
+
+      if (data.security_note) {
+        securityNote.textContent = data.security_note;
+      }
+    }
+
+    async function analyze(password) {
+      try {
+        const res = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        renderResult(data);
+      } catch (_) {}
+    }
+
+    passwordInput.addEventListener("input", (e) => {
+      analyze(e.target.value);
+    });
+
+    analyze("");
+  </script>
+</body>
+</html>
